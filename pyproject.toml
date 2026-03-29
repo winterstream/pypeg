@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pypeg"
+version = "0.1.0"
+description = "A simple PEG parser combinator library for Python"
+readme = "README.md"
+requires-python = ">=3.8"
+license = "BSD-2-Clause"
+authors = [
+    { name = "Chris Double" },
+    { name = "Wynand Winterbach" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Text Processing :: General",
+]
+
+[project.urls]
+Homepage = "https://github.com/wynand/pypeg"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pypeg"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
