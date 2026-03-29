@@ -1,16 +1,17 @@
 #  Copyright (C) 2007 Chris Double.
 #                2008 Wynand Winterbach - ported from Javascript to Python
-# 
+#                2026 Wynand Winterbach - ported to Python 3 and added tests
+#
 #  Redistribution and use in source and binary forms, with or without
 #  modification, are permitted provided that the following conditions are met:
-# 
+#
 #  1. Redistributions of source code must retain the above copyright notice,
 #     this list of conditions and the following disclaimer.
-# 
+#
 #  2. Redistributions in binary form must reproduce the above copyright notice,
 #     this list of conditions and the following disclaimer in the documentation
 #     and/or other materials provided with the distribution.
-# 
+#
 #  THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
 #  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
 #  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
@@ -22,11 +23,12 @@
 #  OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 #  ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-import itertools as it
 from collections import defaultdict
+from functools import reduce
 
-class ParseState(object):
-    __slots__ = ['input', 'index', 'cache']
+
+class ParseState:
+    __slots__ = ["input", "index", "cache"]
     parser_id = 0
 
     def __init__(self, input, index=None, cache=None):
@@ -38,17 +40,17 @@ class ParseState(object):
         return ParseState(self.input, self.index + index, self.cache)
 
     def substring(self, start, end):
-        return self.input[start + self.index:end + self.index]
+        return self.input[start + self.index : end + self.index]
 
     def at(self, index):
         return self.input[self.index + index]
 
     def __repr__(self):
-        return "ParseState(%s)" % self.input[self.index:]
+        return "ParseState(%s)" % self.input[self.index :]
 
     def getCached(self, pid):
         return self.cache[pid][self.index]
-        
+
     def putCached(self, pid, val):
         self.cache[pid][self.index] = val
         return val
@@ -61,20 +63,23 @@ class ParseState(object):
         cls.parser_id += 1
         return cls.parser_id
 
+
 ps = ParseState
 
-class Result(object):
-    __slots__ = ['remaining', 'matched', 'ast']
-    
+
+class Result:
+    __slots__ = ["remaining", "matched", "ast"]
+
     def __init__(self, remaining, matched, ast):
         self.remaining = remaining
         self.matched = matched
         self.ast = ast
 
     def __repr__(self):
-        return repr({'remaining': self.remaining,
-                     'matched':   self.matched,
-                     'ast':       self.ast})
+        return repr(
+            {"remaining": self.remaining, "matched": self.matched, "ast": self.ast}
+        )
+
 
 def cacheable(f):
     def memoized_f(*args):
@@ -84,17 +89,23 @@ def cacheable(f):
         def exec_and_memoize(state):
             cached = state.getCached(pid)
             return cached if cached else state.putCached(pid, parser(state))
-        exec_and_memoize.func_name = f.func_name
+
+        exec_and_memoize.__name__ = f.__name__
         return exec_and_memoize
+
     return memoized_f
 
+
 def asParser(p):
-    return token(unicode(p)) if isinstance(p, (str, unicode)) else p
+    return token(str(p)) if isinstance(p, str) else p
+
 
 def convert_str_to_parser(f):
     def converted_f(*args):
         return f(*(asParser(arg) for arg in args))
+
     return converted_f
+
 
 @cacheable
 def token(s):
@@ -103,7 +114,9 @@ def token(s):
             return Result(state.fromP(len(s)), s, s)
         else:
             return None
+
     return parser
+
 
 @cacheable
 def ch(c):
@@ -112,7 +125,9 @@ def ch(c):
             return Result(state.fromP(1), c, c)
         else:
             return None
+
     return parser
+
 
 @cacheable
 def range_(lower, upper):
@@ -125,7 +140,9 @@ def range_(lower, upper):
                 return Result(state.fromP(1), ch, ch)
             else:
                 return None
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
@@ -137,30 +154,37 @@ def action(p, f):
             return x
         else:
             return None
+
     return parser
+
 
 def join_action(p, sep):
     return action(asParser(p), lambda ast: sep.join(ast))
 
+
 def left_factor(ast):
     return reduce(lambda v, action: [v, action], ast[1], ast[0])
+
 
 @convert_str_to_parser
 def left_factor_action(p):
     return action(p, left_factor)
 
+
 @cacheable
 @convert_str_to_parser
 def negate(p):
     def parser(state):
-        if len(state) > 1:
+        if len(state) >= 1:
             if not p(state):
                 return Result(state.fromP(1), state.at(0), state.at(0))
             else:
                 return None
         else:
             return None
+
     return parser
+
 
 def end_p(state):
     if len(state) == 0:
@@ -168,8 +192,10 @@ def end_p(state):
     else:
         return None
 
+
 def nothing_p(state):
     return None
+
 
 @cacheable
 @convert_str_to_parser
@@ -186,8 +212,10 @@ def sequence(*parsers):
             else:
                 return None
             state = result.remaining
-        return Result(state, u"".join(matched), ast)
+        return Result(state, "".join(matched), ast)
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
@@ -197,7 +225,9 @@ def choice(*parsers):
             if result:
                 return result
         return None
+
     return parser
+
 
 def repeat_loop(p, state, result):
     ast = []
@@ -209,16 +239,19 @@ def repeat_loop(p, state, result):
             matched.append(result.matched)
         if result.remaining.index == state.index:
             break
-        state  = result.remaining
+        state = result.remaining
         result = p(state)
-    return Result(state, u"".join(matched), ast)
+    return Result(state, "".join(matched), ast)
+
 
 @cacheable
 @convert_str_to_parser
 def repeat0(p):
     def parser(state):
         return repeat_loop(p, state, p(state))
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
@@ -229,23 +262,31 @@ def repeat1(p):
             return None
         else:
             return repeat_loop(p, state, result)
+
     return parser
+
 
 @convert_str_to_parser
 def expect(p):
     return action(p, lambda ast: None)
 
+
 WHITESPACE_P = repeat0(choice(*(expect(ch(c)) for c in "\t\n\r ")))
+
+
 @convert_str_to_parser
 def whitespace(p):
     def parser(state):
         return p(WHITESPACE_P(state).remaining)
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
 def wsequence(*parsers):
-    return sequence(whitespace(p) for p in parsers)
+    return sequence(*(whitespace(p) for p in parsers))
+
 
 @cacheable
 @convert_str_to_parser
@@ -259,7 +300,9 @@ def butnot(p1, p2):
                 return ar
             else:
                 return None
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
@@ -273,7 +316,9 @@ def difference(p1, p2):
                 return br
             else:
                 return ar
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
@@ -284,28 +329,38 @@ def xor(p1, p2):
             return None
         else:
             return ar or br
-    return xor
+
+    return parser
+
 
 @cacheable
 @convert_str_to_parser
 def optional(p):
     def parser(state):
         return p(state) or Result(state, "", None)
+
     return parser
+
 
 @convert_str_to_parser
 def chain(p, s, f):
-    return action(sequence(p, repeat0(action(sequence(s, p), f))),
-                  lambda ast: [ast[0]] + ast[1])
+    return action(
+        sequence(p, repeat0(action(sequence(s, p), f))), lambda ast: [ast[0]] + ast[1]
+    )
+
 
 @convert_str_to_parser
 def chainl(p, s):
-    return action(sequence(p, repeat0(sequence(s, p))),
-                  lambda ast: reduce(lambda v, action: action[0](v, action[1]), ast[1], ast[0]))
+    return action(
+        sequence(p, repeat0(sequence(s, p))),
+        lambda ast: reduce(lambda v, action: action[0](v, action[1]), ast[1], ast[0]),
+    )
+
 
 @convert_str_to_parser
 def list_(p, s):
     return chain(p, s, lambda ast: ast[1])
+
 
 def if_error(p, f):
     def parser(state):
@@ -313,35 +368,44 @@ def if_error(p, f):
         if not result:
             f()
         return result
+
     return parser
-            
+
 
 @convert_str_to_parser
 def wlist(*parsers):
     return list_(*(whitespace(p) for p in parsers))
 
+
 def epsilon_p(state):
-    return Result(state, u"", None)
+    return Result(state, "", None)
+
 
 @cacheable
 def semantic(f):
     def parser(state):
         return Result(state, "", None) if f(state.ast) else None
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
 def and_(p):
     def parser(state):
-        return Result(state, u"", None) if p(state) else None
+        return Result(state, "", None) if p(state) else None
+
     return parser
+
 
 @cacheable
 @convert_str_to_parser
 def not_(p):
     def parser(state):
-        return None if p(state) else Result(state, u"", None)
+        return None if p(state) else Result(state, "", None)
+
     return parser
+
 
 def flatmap(f, seq):
     work_stack = [iter(seq)]
@@ -349,7 +413,7 @@ def flatmap(f, seq):
 
     while len(work_stack) > 0:
         try:
-            item = work_stack[-1].next()
+            item = next(work_stack[-1])
             if isinstance(item, (list, tuple)):
                 work_stack.append(iter(item))
             else:
@@ -358,8 +422,10 @@ def flatmap(f, seq):
             work_stack.pop()
     return result
 
+
 def flatten(p):
     return action(p, lambda ast: flatmap(lambda x: x, ast))
+
 
 def flat_join(p):
     return join_action(flatten(p), "")
